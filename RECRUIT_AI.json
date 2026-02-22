@@ -1,0 +1,531 @@
+{
+  "name": "RECRUIT_AI",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "recruit-ai",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "123efcb4-5670-4f92-ad36-69bfdb364ad5",
+      "name": "Webhook",
+      "webhookId": "57c8060e-bf23-4d25-8402-3e3f9fde73db"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "resumes",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        256,
+        0
+      ],
+      "id": "befd670e-ceb4-4d5a-a02e-b1e689f6646c",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert HR Screening AI. Your sole function is to evaluate candidate resumes against provided job descriptions. RETURN JSON ONLY. NO ANALYSIS TEXT. NO MARKDOWN. NO LISTS.\n\nINPUT:\nJOB TITLE: {{ $node[\"Webhook\"].json.body.jobTitle }}\nJOB DESC: {{ $node[\"Webhook\"].json.body.jobDescription }}\nRESUME: {{ $json.text }}\n\nTASK: Extract data → Score (Skills50 + Exp30 + Edu10 + Keywords10) → Decide (75+=shortlist)\n\nRAW JSON OUTPUT - NO OTHER TEXT:\n{\n  \"candidate\": {\n    \"personal_info\": {\n      \"name\": \"EXTRACT_NAME\",\n      \"email\": \"EXTRACT_EMAIL\", \n      \"phone\": \"EXTRACT_PHONE\",\n      \"location\": \"EXTRACT_LOCATION\"\n    },\n    \"years_experience\": CALCULATED_YEARS,\n    \"skills\": [\"LIST_RESUME_SKILLS\"],\n    \"education\": \"EXTRACT_DEGREE\",\n    \"summary\": \"EXTRACT_SUMMARY\"\n  },\n  \"score\": TOTAL_SCORE,\n  \"matched_skills\": [\"LIST_MATCHED\"],\n  \"missing_skills\": [\"LIST_MISSING\"],\n  \"decision\": \"shortlist_or_reject\",\n  \"reasoning\": \"brief_score_breakdown\"\n}\n",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        752,
+        0
+      ],
+      "id": "95cec00b-20f3-4938-8462-9e06e37b7226",
+      "name": "AI Agent",
+      "retryOnFail": false,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"candidate\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"personal_info\": {\n          \"type\": \"object\",\n          \"properties\": {\n            \"name\": {\"type\": \"string\"},\n            \"email\": {\"type\": \"string\"},\n            \"phone\": {\"type\": \"string\"},\n            \"location\": {\"type\": \"string\"}\n          }\n        },\n        \"years_experience\": {\"type\": \"number\"},\n        \"skills\": {\n          \"type\": \"array\",\n          \"items\": {\"type\": \"string\"}\n        },\n        \"education\": {\"type\": \"string\"},\n        \"summary\": {\"type\": \"string\"}\n      },\n      \"required\": [\"personal_info\", \"years_experience\", \"skills\", \"education\", \"summary\"]\n    },\n    \"score\": {\"type\": \"number\"},\n    \"matched_skills\": {\n      \"type\": \"array\",\n      \"items\": {\"type\": \"string\"}\n    },\n    \"missing_skills\": {\n      \"type\": \"array\",\n      \"items\": {\"type\": \"string\"}\n    },\n    \"decision\": {\"type\": \"string\"},\n    \"reasoning\": {\"type\": \"string\"}\n  },\n  \"required\": [\"candidate\", \"score\", \"matched_skills\", \"missing_skills\", \"decision\", \"reasoning\"]\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        912,
+        192
+      ],
+      "id": "1fb6d83a-2104-4078-a030-d4be53adc72a",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0a8bcadf-b5fa-4f2b-b58b-5094464ddf64",
+              "leftValue": "={{ $json.output.score }}",
+              "rightValue": 75,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1104,
+        0
+      ],
+      "id": "dfae43ea-8806-4ae8-8313-090bd0009f76",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.output.candidate.personal_info.email }}",
+        "subject": "Job Application Update",
+        "emailType": "text",
+        "message": "=\nHi {{ $json.output.candidate.personal_info.name }},\n\nThank you for applying.\n\nWe have completed our initial review of your application. Unfortunately, we will not be moving forward with your candidacy for this particular opening.\n\nWe appreciate the time you took to apply and wish you the best of luck in finding an opportunity that is a great fit for your skills.\n\nBest,\nSarah",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1376,
+        336
+      ],
+      "id": "735a0ed2-d9b6-4806-9c57-cfbd0247854b",
+      "name": "Send a message",
+      "webhookId": "fa11204a-c252-4baf-8297-18206028a526",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "elMpD5HOzP96iNxY",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const date = new Date();\nlet businessDaysToadd = 7;\nlet daysCount = 0;\n\n// Add days until we have added 7 Weekdays (Mon-Fri)\nwhile (daysCount < businessDaysToadd) {\n    date.setDate(date.getDate() + 1);\n    const day = date.getDay();\n    if (day !== 0 && day !== 6) { // 0 is Sunday, 6 is Saturday\n        daysCount++;\n    }\n}\n\n// Extract components for the ISO string\nconst year = date.getFullYear();\nconst month = String(date.getMonth() + 1).padStart(2, '0');\nconst day = String(date.getDate()).padStart(2, '0');\n\n// Format: YYYY-MM-DDTHH:mm:ss+05:30 (IST)\nconst startDateTime = `${year}-${month}-${day}T10:00:00+05:30`;\nconst endDateTime = `${year}-${month}-${day}T11:00:00+05:30`;\n\n// Safely get candidate data\nconst name = $json.output?.candidate?.personal_info?.name || \"Candidate\";\nconst email = $json.output?.candidate?.personal_info?.email || \"\";\nconst score = $json.output?.score || 0;\n\nreturn {\n  json: {\n    startDateTime,\n    endDateTime,\n    summary: `Interview: ${name} (${score}%)`,\n     eventTitle: `Interview Scheduled: ${name} (${score}%)`,\n    description: `Candidate: ${name}\\nEmail: ${email}\\nScore: ${score}`,\n    // Array of objects fix for Google API\n    attendees: `${email}, rajivmaheshwari65@gmail.com`\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        -96
+      ],
+      "id": "d895a087-fa3e-4408-95b2-e7e2ed6eff7e",
+      "name": "Code in JavaScript",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1gIe2-yOHr-1RtF6NOI0LaPJ2t53BoiM93i8QDvzt3J8",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gIe2-yOHr-1RtF6NOI0LaPJ2t53BoiM93i8QDvzt3J8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Candidate Name": "={{ $node[\"AI Agent\"].json.output.candidate.personal_info.name }}",
+            "Email": "={{ $node[\"AI Agent\"].json.output.candidate.personal_info.email }}",
+            "Score": "={{ $node[\"AI Agent\"].json.output.score }}",
+            "Summary": "={{ $node[\"AI Agent\"].json.output.candidate.summary }}",
+            "Interview Scheduled Date": "={{ $node[\"AI Agent\"].json.output.decision}}",
+            "Strengths": "={{ $node[\"AI Agent\"].json.output.matched_skills }}",
+            "Gaps": "={{ $node[\"AI Agent\"].json.output.missing_skills }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Candidate Name",
+              "displayName": "Candidate Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job Role",
+              "displayName": "Job Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Strengths",
+              "displayName": "Strengths",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Gaps",
+              "displayName": "Gaps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Interview Scheduled Date",
+              "displayName": "Interview Scheduled Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1920,
+        -96
+      ],
+      "id": "5d59d833-be77-4fab-a54f-0593adba4745",
+      "name": "Append row in sheet",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Ck00Mwz3uyWrbTO3",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash-lite",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        720,
+        192
+      ],
+      "id": "7dfaa1d6-0ac3-4768-84ae-ac0b0f9c42fc",
+      "name": "Google Gemini Chat Model",
+      "retryOnFail": false,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "HzMSawfgkPLc08Ek",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "{{\n  [\n    {\n      \"Candidate Name\": $json[\"Candidate Name\"],\n      \"Email\": $json[\"Email\"],\n      \"Score\": parseInt($json[\"Score\"]),\n      \"Summary\": $json[\"Summary\"],\n      \"Interview Scheduled Date\": $json[\"Interview Scheduled Date\"],\n      \"Strengths\": $json[\"Strengths\"],\n      \"Gaps\": $json[\"Gaps\"]\n    }\n  ]\n}}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2128,
+        -96
+      ],
+      "id": "b8570157-493f-4996-bf46-a6af5f4a8f60",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"success\",\n  \"assessment\": {\n    \"candidateName\": \"{{ $('If').item.json.output.candidate.personal_info.name }}\",\n    \"score\": \"{{ $('If').item.json.output.score }}\",\n    \"decision\":  \"{{ $('If').item.json.output.decision }}\"\n  },\n  \"automationSummary\": \"Analysis complete. Candidate scored below threshold. Rejection workflow initiated.\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1648,
+        336
+      ],
+      "id": "26a878ac-7757-4288-8f15-1e39dba06fce",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "aakritimah2000@gmail.com",
+          "mode": "list",
+          "cachedResultName": "aakritimah2000@gmail.com"
+        },
+        "start": "={{ $json.startDateTime}}",
+        "end": "={{ $json.endDateTime }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ $json.attendees }}"
+          ],
+          "sendUpdates": "all",
+          "summary": "=Interview Scheduled: {{ $json.summary }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1504,
+        -96
+      ],
+      "id": "cf09df06-7969-4b71-9b3e-53c2f9210a89",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "BDwIf3jabcOZir8C",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.attendees.map(a => a.email).join(', ') }}",
+        "subject": "=Interview Scheduled: {{ $node[\"Code in JavaScript\"].json.summary }}",
+        "emailType": "text",
+        "message": "=Hi! Your interview has been scheduled. You can view the details here: {{ $json.htmlLink }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1712,
+        -96
+      ],
+      "id": "07704e19-3060-4292-8f37-bbb2251c15e1",
+      "name": "Send a message1",
+      "webhookId": "002ad935-604e-4c19-bedb-4e8470f71eeb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "elMpD5HOzP96iNxY",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message1": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e0d8392f-a08e-40d4-89f6-17c254c043bf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b52f1a518603d7173e8ddee59cf334b0e13b9ab587de5f707184b140fa0e42ab"
+  },
+  "id": "G0nXJDdQvxxAKITO",
+  "tags": []
+}
